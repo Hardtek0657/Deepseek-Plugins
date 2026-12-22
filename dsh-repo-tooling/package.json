@@ -1,0 +1,14 @@
+{
+  "name": "@local/dsh-repo-tooling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Maintainer tooling for this Harness build: launcher, window probe, patch porting. Not a runtime plugin.",
+  "meta": {
+    "title": "Repo tooling",
+    "description": "Launcher script, window probe and patch-porting helper for maintaining this Harness build."
+  },
+  "files": [
+    "README.md",
+    "patches/*"
+  ]
+}
