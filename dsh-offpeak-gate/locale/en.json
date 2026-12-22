@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Off-peak gate",
+    "description": "Pauses DeepSeek model calls and their tool dispatches that would start inside peak-price hours, with a countdown to the next price flip."
+  }
+}

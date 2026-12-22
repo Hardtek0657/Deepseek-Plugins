@@ -1,0 +1,3 @@
+- insert:
+    - id: offpeak-gate
+      name: '@local/dsh-offpeak-gate'
