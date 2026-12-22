@@ -8,12 +8,13 @@ Custom plugins and developer tooling for [DeepSeek Harness (DSH)](https://github
 | --- | --- | --- | --- |
 | [`dsh-offpeak-gate`](./dsh-offpeak-gate) | Native | Off-peak pause gate for `llm/stream` and `tools/execute`, with a sidebar slot and `/api` route. | Immediately |
 | [`dsh-no-workspace`](./dsh-no-workspace) | Native (Client) | Adds a sidebar footer action to start a new session without a workspace. | Page reload |
+| [`dsh-delete-chats`](./dsh-delete-chats) | Native | Permanently delete individual idle chats from the sidebar menu with preflight checks and confirmation. | Page reload |
 | [`dsh-pet-fixes`](./dsh-pet-fixes) | Patching | Applies English localization and auto-whisper silence fixes to `dsh-pet`. | Desktop restart |
 | [`dsh-repo-tooling`](./dsh-repo-tooling) | Tooling | Release/ops launcher, window probe, and patch-porting utilities (not a runtime plugin). | — |
 
 ## Installation
 
-Runtime plugins (`dsh-offpeak-gate`, `dsh-no-workspace`, `dsh-pet-fixes`) include a `package.json` with `dsh.bundle.patch`, locale files (`locale/en.json`, `locale/zh.json`), and an `icon.svg`.
+Runtime plugins (`dsh-offpeak-gate`, `dsh-no-workspace`, `dsh-delete-chats`, `dsh-pet-fixes`) include a `package.json` with `dsh.bundle.patch`, locale files (`locale/en.json`, `locale/zh.json`), and an `icon.svg`.
 
 Install any runtime plugin via `plugin_manager`:
 
@@ -34,6 +35,7 @@ plugin_manager install_bundle target="<path-to-repo>/<plugin-folder>"
 .
 ├── dsh-offpeak-gate/    # Native off-peak gate plugin
 ├── dsh-no-workspace/    # Native client no-workspace session plugin
+├── dsh-delete-chats/    # Native delete-chats plugin
 ├── dsh-pet-fixes/       # Patching plugin for dsh-pet
 └── dsh-repo-tooling/    # Standalone release/ops & patch-porting tools
 ```

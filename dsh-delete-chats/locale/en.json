@@ -1,0 +1,4 @@
+{
+  "title": "Delete chats",
+  "description": "Permanently delete individual idle chats from the sidebar menu with preflight safety checks and confirmation."
+}

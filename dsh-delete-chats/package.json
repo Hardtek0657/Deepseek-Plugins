@@ -1,0 +1,46 @@
+{
+  "name": "@local/dsh-delete-chats",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Permanently delete individual idle chats from DeepSeek Harness with preflight checks and confirmation.",
+  "meta": {
+    "title": "Delete chats",
+    "description": "Permanently delete individual idle chats from the sidebar menu with preflight safety checks and confirmation."
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "check.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  }
+}
