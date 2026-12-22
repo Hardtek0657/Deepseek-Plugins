@@ -339,10 +339,13 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const store = createStore()
 
-        const disposeMenu = ctx.slots.register('sidebar.workspaces.session.menu.item', {
-          id: 'delete-chat',
-          order: 90,
-          render({ session, close }) {
+        const disposeMenu = ctx.slots.register(
+          {
+            name: 'sidebar.workspaces.session.menu.item',
+            id: 'delete-chat',
+            order: 90,
+          },
+          function DeleteChatMenuItem({ session, close }) {
             const sessionId = session?.id ?? session?.sessionId
             const title = session?.title || 'Untitled chat'
             return h(
@@ -357,14 +360,17 @@ window.__ModuleLoader__.load({
               'Delete chat…',
             )
           },
-        })
+        )
 
-        const disposeOverlay = ctx.slots.register('shell.overlay', {
-          id: 'delete-chat-overlay',
-          render() {
+        const disposeOverlay = ctx.slots.register(
+          {
+            name: 'shell.overlay',
+            id: 'delete-chat-overlay',
+          },
+          function DeleteChatOverlayWrapper() {
             return h(DeleteChatOverlay, { store })
           },
-        })
+        )
 
         ctx.effect(() => () => {
           disposeMenu?.()
