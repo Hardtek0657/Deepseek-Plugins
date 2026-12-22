@@ -1,0 +1,112 @@
+diff --git a/lib/client.js b/lib/client.js
+index 5d53713..05bf834 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -2561,6 +2561,7 @@ window.__ModuleLoader__.load({
+ 		//#endregion
+ 		//#region lib/types/client/WorkspacePicker.js
+ 		const ADD_WORKSPACE = "::add-workspace";
++		const NO_WORKSPACE = "::no-workspace";
+ 		/**
+ 		* Render the pick menu plus the adoption error dialog.
+ 		* @param props - owner-controlled flow props.
+@@ -2588,13 +2589,17 @@ window.__ModuleLoader__.load({
+ 				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 16 }),
+ 				disabled: flowBusy
+ 			}] : [];
+-			const pinAdd = !addOnly && workspaces.length > 0;
+-			const items = pinAdd ? workspaces.map((workspace) => ({
++			const noWorkspaceEntry = !addOnly ? [{
++				id: NO_WORKSPACE,
++				label: t("menu.noWorkspace"),
++				disabled: flowBusy
++			}] : [];
++			const items = addOnly ? addEntries : [...noWorkspaceEntry, ...workspaces.map((workspace) => ({
+ 				id: workspace.workspaceId,
+ 				label: workspaceDisplayTitle(workspace.title, t("workspace.defaultName")),
+ 				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, { size: 16 }),
+ 				disabled: flowBusy
+-			})) : addEntries;
++			}))];
+ 			const menuIsEmpty = items.length === 0;
+ 			const closeModal = () => {
+ 				setErrorOpen(false);
+@@ -2616,7 +2621,7 @@ window.__ModuleLoader__.load({
+ 				setFlowOpen(true);
+ 			}, [onClose]);
+ 			const listSettled = addOnly || workspaceSnapshot.phase === "ready";
+-			const addIsTheOnlyEntry = !pinAdd && listSettled && addEntries.length === 1;
++			const addIsTheOnlyEntry = addOnly && listSettled && addEntries.length === 1;
+ 			(0, react.useEffect)(() => {
+ 				if (open && addIsTheOnlyEntry && !flowBusy) openDirectoryFlow();
+ 			}, [
+@@ -2645,6 +2650,11 @@ window.__ModuleLoader__.load({
+ 				}
+ 			};
+ 			const handleSelect = (id) => {
++				if (id === NO_WORKSPACE) {
++					onClose();
++					onPick(void 0);
++					return;
++				}
+ 				if (id === ADD_WORKSPACE) {
+ 					openDirectoryFlow();
+ 					return;
+@@ -2656,7 +2666,7 @@ window.__ModuleLoader__.load({
+ 					open: open && !addIsTheOnlyEntry && !menuIsEmpty,
+ 					anchor: null,
+ 					items,
+-					...pinAdd ? { footer: addEntries } : {},
++					...(!addOnly && addEntries.length > 0 ? { footer: addEntries } : {}),
+ 					selectedId,
+ 					onSelect: handleSelect,
+ 					onClose,
+@@ -4787,6 +4797,7 @@ window.__ModuleLoader__.load({
+ 			"search.noMatches": "无匹配会话",
+ 			"search.hasMore": "仅显示前 {n} 条结果，请缩小搜索范围。",
+ 			"menu.addWorkspace": "添加工作区…",
++			"menu.noWorkspace": "不使用工作区",
+ 			"picker.loading": "正在加载工作区…",
+ 			"conflict.named": "已存在名为“{name}”的工作区。",
+ 			"folderError.title": "无法打开文件夹",
+@@ -4909,6 +4920,7 @@ window.__ModuleLoader__.load({
+ 			"search.noMatches": "No matching sessions",
+ 			"search.hasMore": "Showing the first {n} results. Narrow your search.",
+ 			"menu.addWorkspace": "Add workspace…",
++			"menu.noWorkspace": "No workspace",
+ 			"picker.loading": "Loading workspaces…",
+ 			"conflict.named": "A workspace named “{name}” already exists.",
+ 			"folderError.title": "Couldn’t open folder",
+diff --git a/lib/types/client/WorkspacePicker.d.ts b/lib/types/client/WorkspacePicker.d.ts
+index 1be6e00..2b86281 100644
+--- a/lib/types/client/WorkspacePicker.d.ts
++++ b/lib/types/client/WorkspacePicker.d.ts
+@@ -31,7 +31,7 @@ export interface WorkspacePickFlowProps {
+     /** Render this surface's directory-flow hole with the owner conversation (the entry's narrowed renderSlot). */
+     renderDirectoryFlow: (owner: DirectoryFlowOwnerProps) => ReactNode;
+     /** A real Workspace was picked or created. */
+-    onPick: (workspaceId: WorkspaceId) => void;
++    onPick: (workspaceId: WorkspaceId | undefined) => void;
+     /** Close the popover (outside click / Escape / post-pick). */
+     onClose: () => void;
+     /** Report the picking interaction and adoption occupancy. */
+diff --git a/lib/types/client/locales.d.ts b/lib/types/client/locales.d.ts
+index fe88429..33c9d71 100644
+--- a/lib/types/client/locales.d.ts
++++ b/lib/types/client/locales.d.ts
+@@ -45,6 +45,7 @@ export declare const zh: {
+     'search.noMatches': string;
+     'search.hasMore': string;
+     'menu.addWorkspace': string;
++    'menu.noWorkspace': string;
+     'picker.loading': string;
+     'conflict.named': string;
+     'folderError.title': string;
+@@ -169,6 +170,7 @@ export declare const en: {
+     'search.noMatches': string;
+     'search.hasMore': string;
+     'menu.addWorkspace': string;
++    'menu.noWorkspace': string;
+     'picker.loading': string;
+     'conflict.named': string;
+     'folderError.title': string;

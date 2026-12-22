@@ -1,0 +1,42 @@
+{
+  "name": "@local/dsh-no-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carries the No workspace dropdown patch for the official Harness profile.",
+  "meta": {
+    "title": "No workspace",
+    "description": "Adds a No workspace choice to the workspace picker for chats that should not be filed under a project."
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "check.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "patches/*"
+  ],
+  "scripts": { "check": "node check.mjs" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

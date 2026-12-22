@@ -1,0 +1,85 @@
+diff --git a/lib/client.js b/lib/client.js
+index cbdf5d8..dab1cd8 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -16086,6 +16086,7 @@ window.__ModuleLoader__.load({
+ 			"hero.headline": "探索未至之境",
+ 			"hero.preview": "预览版",
+ 			"hero.chooseWorkspace": "选择工作区",
++"hero.noWorkspace": "不使用工作区",
+ 			"session.hierarchy": "会话层级",
+ 			"todo.title": "任务",
+ 			"todo.progress.done": "{done} 已完成",
+@@ -16462,6 +16463,7 @@ window.__ModuleLoader__.load({
+ 			"hero.headline": "Into the Unknown",
+ 			"hero.preview": "Preview",
+ 			"hero.chooseWorkspace": "Choose workspace",
++"hero.noWorkspace": "No workspace",
+ 			"session.hierarchy": "Session hierarchy",
+ 			"todo.title": "To-dos",
+ 			"todo.progress.done": "{done} completed",
+@@ -17780,7 +17782,7 @@ window.__ModuleLoader__.load({
+ 				session,
+ 				input: inputState
+ 			};
+-			const storedChipTitle = pendingWorkspace?.title ?? (sessionId === void 0 ? void 0 : sessionWorkspace?.title ?? (workspaces.phase === "ready" || cwd === void 0 || cwd === "" ? void 0 : workspaceLabel(cwd)));
++			const storedChipTitle = pendingWorkspace?.title ?? (sessionId === void 0 ? void 0 : sessionWorkspace?.title ?? (workspaces.phase === "ready" ? t("hero.noWorkspace") : cwd === void 0 || cwd === "" ? void 0 : workspaceLabel(cwd)));
+ 			const chipTitle = storedChipTitle === void 0 ? void 0 : workspaceDisplayTitle(storedChipTitle, t("workspace.defaultName"));
+ 			const heroWorkspaceRow = (0, react_jsx_runtime.jsxs)("div", {
+ 				className: ConversationRoot_module_css_default.heroWorkspaceRow,
+@@ -19774,7 +19776,11 @@ window.__ModuleLoader__.load({
+ 				},
+ 				inject: (sessionId) => ({
+ 					hooks: { composerBlock: sessionId === void 0 ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId) },
+-					selectWorkspace: (workspaceId) => workspaceNavigation.openWorkspace(workspaceId, (nextId) => {
++					selectWorkspace: (workspaceId) => workspaceId === void 0 ? sessions.create({}).then((outcome) => {
++						const created = outcome?.value?.sessionId ?? outcome?.sessionId ?? (typeof outcome === "string" ? outcome : void 0);
++						if (created !== void 0) workspaceNavigation.openSession(created);
++						return outcome;
++					}) : workspaceNavigation.openWorkspace(workspaceId, (nextId) => {
+ 						if (sessionId !== void 0 && nextId !== sessionId) {
+ 							const from = inputHub.shell(sessionId);
+ 							const draft = from.draftSnapshot;
+diff --git a/lib/types/client/contract/slots.d.ts b/lib/types/client/contract/slots.d.ts
+index 14e942f..7f7b89a 100644
+--- a/lib/types/client/contract/slots.d.ts
++++ b/lib/types/client/contract/slots.d.ts
+@@ -481,7 +481,7 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>;
+ /** Business callbacks injected into the resident Conversation shell. */
+ export interface ConversationInjected {
+     /** Connect and open a blank Session in the selected Workspace. */
+-    selectWorkspace: (workspaceId: WorkspaceId) => Promise<void>;
++    selectWorkspace: (workspaceId: WorkspaceId | undefined) => Promise<void>;
+     /** Session-addressed composer block source, or the stable absent source. */
+     hooks: {
+         composerBlock: ObservableSnapshot<ComposerBlock | undefined>;
+@@ -625,7 +625,7 @@ export interface EmptyWorkspaceOwnerProps {
+     anchorRef?: RefObject<HTMLElement>;
+     /** Currently selected Workspace, when available. */
+     selectedId?: WorkspaceId | undefined;
+-    onPick: (workspaceId: WorkspaceId) => void;
++    onPick: (workspaceId: WorkspaceId | undefined) => void;
+     onClose: () => void;
+ }
+ //# sourceMappingURL=slots.d.ts.map
+\ No newline at end of file
+diff --git a/lib/types/client/locales.d.ts b/lib/types/client/locales.d.ts
+index 7cbff6a..80ffd1f 100644
+--- a/lib/types/client/locales.d.ts
++++ b/lib/types/client/locales.d.ts
+@@ -71,6 +71,7 @@ export declare const zh: {
+     'hero.headline': string;
+     'hero.preview': string;
+     'hero.chooseWorkspace': string;
++'hero.noWorkspace': string;
+     'session.hierarchy': string;
+     'todo.title': string;
+     'todo.progress.done': string;
+@@ -449,6 +450,7 @@ export declare const en: {
+     'hero.headline': string;
+     'hero.preview': string;
+     'hero.chooseWorkspace': string;
++'hero.noWorkspace': string;
+     'session.hierarchy': string;
+     'todo.title': string;
+     'todo.progress.done': string;
