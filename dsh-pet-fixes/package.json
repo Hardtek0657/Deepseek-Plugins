@@ -1,0 +1,29 @@
+{
+  "name": "@local/dsh-pet-fixes",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fixes the installed dsh-pet: restores automatic whispers and makes its UI English, re-applied after every dsh-pet update.",
+  "meta": {
+    "title": "dsh-pet fixes",
+    "description": "Restores dsh-pet's automatic whispers and rewrites its Chinese UI, menus, bubbles and prompt instructions into English."
+  },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "locate.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "patches/*"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

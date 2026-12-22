@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-pet fixes",
+    "description": "Restores dsh-pet's automatic whispers and rewrites its Chinese UI, menus, bubbles and prompt instructions into English."
+  }
+}

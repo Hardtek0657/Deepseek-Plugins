@@ -1,0 +1,5 @@
+- insert:
+    - id: pet-fixes
+      name: '@local/dsh-pet-fixes'
+      config:
+        applyOnLoad: true

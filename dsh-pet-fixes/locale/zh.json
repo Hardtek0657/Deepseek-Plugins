@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-pet 修复",
+    "description": "恢复 dsh-pet 的自动碎碎念，并把其界面、菜单、气泡和提示词指令改写为英文。"
+  }
+}
