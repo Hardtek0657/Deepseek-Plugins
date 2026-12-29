@@ -6,14 +6,22 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback } = React;
 
     const PANEL_ID = 'office-floor';
+    const COLUMNS = [
+      { id: 'todo', label: 'To Do' },
+      { id: 'doing', label: 'Doing' },
+      { id: 'blocked', label: 'Blocked' },
+      { id: 'done', label: 'Done' },
+    ];
 
     const CSS = `
       .of-root { display: flex; flex-direction: column; height: 100%; padding: 20px; gap: 16px; overflow: hidden; box-sizing: border-box; color: var(--fg, inherit); }
-      .of-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .of-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .of-title { margin: 0; font-size: 18px; font-weight: 600; }
       .of-sub { margin: 2px 0 0; font-size: 12px; opacity: 0.7; }
+      .of-tabs { display: flex; gap: 6px; }
       .of-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.28)); background: var(--surface, rgba(128,128,128,0.08)); color: inherit; cursor: pointer; font-size: 12px; }
       .of-btn:hover { background: var(--surface-hover, rgba(128,128,128,0.16)); }
+      .of-btn[data-active="true"] { border-color: var(--accent, #4f8ff7); background: rgba(79,143,247,0.16); font-weight: 600; }
       .of-body { display: grid; grid-template-columns: 1fr 300px; gap: 16px; flex: 1; min-height: 0; }
       .of-floor { position: relative; border-radius: 12px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: radial-gradient(circle at 1px 1px, rgba(128,128,128,0.14) 1px, transparent 0) 0 0 / 24px 24px, var(--bg-elevated, rgba(128,128,128,0.04)); padding: 20px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-content: start; gap: 16px; }
       .of-desk { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: var(--bg, rgba(20,20,24,0.65)); cursor: pointer; text-align: left; transition: transform 120ms ease, border-color 120ms ease; }
@@ -31,8 +39,17 @@ window.__ModuleLoader__.load({
       .of-meta { font-size: 12px; opacity: 0.8; display: flex; flex-direction: column; gap: 4px; word-break: break-all; }
       .of-form { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
       .of-input { width: 100%; min-height: 72px; resize: vertical; padding: 8px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.3)); background: transparent; color: inherit; font: inherit; font-size: 12px; box-sizing: border-box; }
+      .of-line-input { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.3)); background: transparent; color: inherit; font: inherit; font-size: 12px; }
       .of-empty { opacity: 0.65; font-size: 13px; grid-column: 1 / -1; text-align: center; padding: 40px 16px; }
       .of-err { font-size: 11px; color: #ff6b6b; }
+      .of-board { display: grid; grid-template-columns: repeat(4, minmax(180px, 1fr)); gap: 12px; flex: 1; min-height: 0; overflow: auto; }
+      .of-col { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--border, rgba(128,128,128,0.22)); background: var(--surface, rgba(128,128,128,0.04)); min-height: 200px; }
+      .of-col-title { font-size: 12px; font-weight: 600; opacity: 0.8; display: flex; justify-content: space-between; }
+      .of-card { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: var(--bg, rgba(20,20,24,0.55)); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+      .of-card-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+      .of-mini { padding: 2px 6px; font-size: 10px; border-radius: 5px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: transparent; color: inherit; cursor: pointer; }
+      .of-hive { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: auto; padding: 12px; border-radius: 12px; border: 1px solid var(--border, rgba(128,128,128,0.22)); }
+      .of-msg { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.2)); font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
     `;
 
     function OfficeIcon() {
@@ -47,9 +64,14 @@ window.__ModuleLoader__.load({
       optional: ['locale'],
       apply(ctx, { host }) {
         function OfficeFloorView() {
+          const [tab, setTab] = useState('floor');
           const [agents, setAgents] = useState([]);
+          const [tasks, setTasks] = useState([]);
+          const [messages, setMessages] = useState([]);
+          const [hiveDir, setHiveDir] = useState('');
           const [selectedId, setSelectedId] = useState(null);
           const [draft, setDraft] = useState('');
+          const [newTask, setNewTask] = useState('');
           const [sending, setSending] = useState(false);
           const [error, setError] = useState('');
 
@@ -58,6 +80,9 @@ window.__ModuleLoader__.load({
               const res = await host.call('getFloorState');
               const list = Array.isArray(res?.agents) ? res.agents : [];
               setAgents(list);
+              setTasks(Array.isArray(res?.tasks) ? res.tasks : []);
+              setMessages(Array.isArray(res?.messages) ? res.messages : []);
+              if (res?.hiveDir) setHiveDir(res.hiveDir);
               if (list.length && !list.some((a) => a.id === selectedId)) {
                 setSelectedId(list[0].id);
               }
@@ -82,12 +107,8 @@ window.__ModuleLoader__.load({
             setError('');
             try {
               const res = await host.call('sendMessage', { agentId: selected.id, text: draft.trim() });
-              if (res?.ok === false) {
-                setError(res.error || 'Send failed');
-              } else {
-                setDraft('');
-                refresh();
-              }
+              if (res?.ok === false) setError(res.error || 'Send failed');
+              else { setDraft(''); refresh(); }
             } catch (err) {
               setError(err?.message || 'Send failed');
             } finally {
@@ -95,16 +116,39 @@ window.__ModuleLoader__.load({
             }
           }
 
+          async function onAddTask(e) {
+            e.preventDefault();
+            if (!newTask.trim()) return;
+            await host.call('saveTask', { title: newTask.trim(), status: 'todo', owner: selected?.name || 'lead' });
+            setNewTask('');
+            refresh();
+          }
+
+          async function moveTask(task, status) {
+            await host.call('saveTask', { id: task.id, title: task.title, status, owner: task.owner });
+            refresh();
+          }
+
+          async function removeTask(id) {
+            await host.call('deleteTask', { id });
+            refresh();
+          }
+
           return h('div', { className: 'of-root' },
             h('style', null, CSS),
             h('div', { className: 'of-header' },
               h('div', null,
                 h('h2', { className: 'of-title' }, 'Office Floor'),
-                h('p', { className: 'of-sub' }, 'Live agents & subagents at their desks')
+                h('p', { className: 'of-sub' }, `${agents.length} agent(s) · ${tasks.length} task(s)`)
               ),
-              h('button', { className: 'of-btn', onClick: refresh, type: 'button' }, 'Refresh')
+              h('div', { className: 'of-tabs' },
+                h('button', { className: 'of-btn', 'data-active': String(tab === 'floor'), onClick: () => setTab('floor'), type: 'button' }, 'Floor'),
+                h('button', { className: 'of-btn', 'data-active': String(tab === 'kanban'), onClick: () => setTab('kanban'), type: 'button' }, 'Kanban'),
+                h('button', { className: 'of-btn', 'data-active': String(tab === 'hive'), onClick: () => setTab('hive'), type: 'button' }, 'Hive'),
+                h('button', { className: 'of-btn', onClick: refresh, type: 'button' }, 'Refresh')
+              )
             ),
-            h('div', { className: 'of-body' },
+            tab === 'floor' && h('div', { className: 'of-body' },
               h('div', { className: 'of-floor' },
                 agents.length === 0
                   ? h('div', { className: 'of-empty' }, 'No active agents right now. Start a session or spawn a subagent to populate the floor.')
@@ -149,6 +193,39 @@ window.__ModuleLoader__.load({
                     ]
                   : h('div', { className: 'of-empty' }, 'Select a desk to inspect')
               )
+            ),
+            tab === 'kanban' && [
+              h('form', { key: 'add', onSubmit: onAddTask, style: { display: 'flex', gap: 8 } },
+                h('input', { className: 'of-line-input', style: { flex: 1 }, value: newTask, onChange: (e) => setNewTask(e.target.value), placeholder: 'New task title...' }),
+                h('button', { className: 'of-btn', type: 'submit', disabled: !newTask.trim() }, 'Add Task')
+              ),
+              h('div', { key: 'board', className: 'of-board' },
+                COLUMNS.map((col) => {
+                  const colTasks = tasks.filter((t) => t.status === col.id);
+                  return h('div', { key: col.id, className: 'of-col' },
+                    h('div', { className: 'of-col-title' }, h('span', null, col.label), h('span', null, colTasks.length)),
+                    colTasks.map((t) => h('div', { key: t.id, className: 'of-card' },
+                      h('div', { style: { fontWeight: 600 } }, t.title),
+                      h('div', { style: { opacity: 0.65, fontSize: 11 } }, `Owner: ${t.owner || 'lead'}`),
+                      h('div', { className: 'of-card-actions' },
+                        COLUMNS.filter((c) => c.id !== col.id).map((c) =>
+                          h('button', { key: c.id, type: 'button', className: 'of-mini', onClick: () => moveTask(t, c.id) }, `→ ${c.label}`)
+                        ),
+                        h('button', { type: 'button', className: 'of-mini', onClick: () => removeTask(t.id) }, '×')
+                      )
+                    ))
+                  );
+                })
+              )
+            ],
+            tab === 'hive' && h('div', { className: 'of-hive' },
+              h('div', { style: { fontSize: 12, opacity: 0.7 } }, `Hive folder: ${hiveDir || '.office-hive'}`),
+              messages.length === 0
+                ? h('div', { className: 'of-empty' }, 'No hive messages yet. Send a message from the Floor tab.')
+                : messages.slice().reverse().map((m) => h('div', { key: m.id, className: 'of-msg' },
+                    h('div', { style: { opacity: 0.7, fontSize: 11 } }, `${m.from} → ${m.to} · ${new Date(m.ts).toLocaleTimeString()}`),
+                    h('div', null, m.text)
+                  ))
             )
           );
         }
