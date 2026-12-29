@@ -1,0 +1,15 @@
+{
+  "panelLabel": "Office Floor",
+  "title": "Office Floor",
+  "subtitle": "Live agents & subagents at their desks",
+  "refresh": "Refresh",
+  "empty": "No active agents right now. Start a session or spawn a subagent to populate the floor.",
+  "sendPlaceholder": "Send a message to this agent...",
+  "send": "Send",
+  "sending": "Sending...",
+  "statusRunning": "Working",
+  "statusIdle": "Idle",
+  "statusWaiting": "Waiting",
+  "roleLead": "Manager (Lead)",
+  "roleSubagent": "Subagent"
+}

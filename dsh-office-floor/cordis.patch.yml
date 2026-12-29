@@ -1,0 +1,3 @@
+- insert:
+    - id: office-floor
+      name: '@local/dsh-office-floor'

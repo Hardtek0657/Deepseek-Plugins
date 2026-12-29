@@ -1,0 +1,15 @@
+{
+  "panelLabel": "办公室",
+  "title": "办公室平面图",
+  "subtitle": "实时查看主代理与子代理的工作状态",
+  "refresh": "刷新",
+  "empty": "当前没有活跃代理。开始会话或创建子代理后即可在办公室看到它们。",
+  "sendPlaceholder": "给该代理发送消息...",
+  "send": "发送",
+  "sending": "发送中...",
+  "statusRunning": "工作中",
+  "statusIdle": "空闲",
+  "statusWaiting": "等待中",
+  "roleLead": "主管 (Lead)",
+  "roleSubagent": "子代理"
+}
