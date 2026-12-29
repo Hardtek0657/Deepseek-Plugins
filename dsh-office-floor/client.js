@@ -45,9 +45,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'layout'],
       optional: ['locale'],
-      apply(ctx, { host, styles }) {
-        ctx.effect(() => styles.insert(CSS), 'office-floor-css');
-
+      apply(ctx, { host }) {
         function OfficeFloorView() {
           const [agents, setAgents] = useState([]);
           const [selectedId, setSelectedId] = useState(null);
@@ -98,6 +96,7 @@ window.__ModuleLoader__.load({
           }
 
           return h('div', { className: 'of-root' },
+            h('style', null, CSS),
             h('div', { className: 'of-header' },
               h('div', null,
                 h('h2', { className: 'of-title' }, 'Office Floor'),
