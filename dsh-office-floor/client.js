@@ -62,7 +62,17 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'layout'],
       optional: ['locale'],
-      apply(ctx, { host }) {
+      apply(ctx) {
+        async function api(path, body) {
+          const res = await fetch(path, body ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          } : undefined);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        }
+
         function OfficeFloorView() {
           const [tab, setTab] = useState('floor');
           const [agents, setAgents] = useState([]);
@@ -77,7 +87,7 @@ window.__ModuleLoader__.load({
 
           const refresh = useCallback(async () => {
             try {
-              const res = await host.call('getFloorState');
+              const res = await api('/api/office-floor/state');
               const list = Array.isArray(res?.agents) ? res.agents : [];
               setAgents(list);
               setTasks(Array.isArray(res?.tasks) ? res.tasks : []);
@@ -106,7 +116,7 @@ window.__ModuleLoader__.load({
             setSending(true);
             setError('');
             try {
-              const res = await host.call('sendMessage', { agentId: selected.id, text: draft.trim() });
+              const res = await api('/api/office-floor/send', { agentId: selected.id, text: draft.trim() });
               if (res?.ok === false) setError(res.error || 'Send failed');
               else { setDraft(''); refresh(); }
             } catch (err) {
@@ -119,18 +129,18 @@ window.__ModuleLoader__.load({
           async function onAddTask(e) {
             e.preventDefault();
             if (!newTask.trim()) return;
-            await host.call('saveTask', { title: newTask.trim(), status: 'todo', owner: selected?.name || 'lead' });
+            await api('/api/office-floor/task', { title: newTask.trim(), status: 'todo', owner: selected?.name || 'lead' });
             setNewTask('');
             refresh();
           }
 
           async function moveTask(task, status) {
-            await host.call('saveTask', { id: task.id, title: task.title, status, owner: task.owner });
+            await api('/api/office-floor/task', { id: task.id, title: task.title, status, owner: task.owner });
             refresh();
           }
 
           async function removeTask(id) {
-            await host.call('deleteTask', { id });
+            await api('/api/office-floor/task/delete', { id });
             refresh();
           }
 
@@ -239,7 +249,7 @@ window.__ModuleLoader__.load({
           type: 'button',
           onClick: () => ctx.layout.selectPanel(PANEL_ID),
           style: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '6px 8px', font: 'inherit' },
-        }, h(OfficeIcon), h('span', null, 'Office Floor'))));
+        }, h(OfficeIcon))));
 
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',

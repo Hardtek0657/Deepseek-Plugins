@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const inject = ['agents'];
+export const inject = ['agents', 'connection'];
 
 function getHiveDir(ctx) {
   const list = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : [];
@@ -40,80 +40,110 @@ function summarizeAgent(agent) {
   };
 }
 
-export const client = {
-  getFloorState(ctx) {
-    const list = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : [];
-    const hiveDir = getHiveDir(ctx);
-    const tasks = readJsonSafe(path.join(hiveDir, 'tasks.json'), []);
-    const messages = readJsonSafe(path.join(hiveDir, 'messages.json'), []);
-    return {
-      updatedAt: Date.now(),
-      hiveDir,
-      agents: list.map(summarizeAgent),
-      tasks,
-      messages: messages.slice(-50),
-    };
-  },
-  async sendMessage(ctx, { agentId, text } = {}) {
-    if (!agentId || !text || typeof text !== 'string') {
-      return { ok: false, error: 'Missing agentId or text' };
-    }
-    const hiveDir = getHiveDir(ctx);
-    const messagesFile = path.join(hiveDir, 'messages.json');
-    const messages = readJsonSafe(messagesFile, []);
-    messages.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, to: agentId, from: 'user', text, ts: Date.now() });
-    writeJsonSafe(messagesFile, messages.slice(-200));
+export function getFloorState(ctx) {
+  const list = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : [];
+  const hiveDir = getHiveDir(ctx);
+  const tasks = readJsonSafe(path.join(hiveDir, 'tasks.json'), []);
+  const messages = readJsonSafe(path.join(hiveDir, 'messages.json'), []);
+  return {
+    updatedAt: Date.now(),
+    hiveDir,
+    agents: list.map(summarizeAgent),
+    tasks,
+    messages: messages.slice(-50),
+  };
+}
 
-    const target = ctx.agents?.get?.(agentId);
-    if (!target) {
-      return { ok: true, queued: true };
-    }
-    if (typeof target.send === 'function') {
-      await target.send(text);
-      return { ok: true };
-    }
-    if (typeof target.prompt === 'function') {
-      await target.prompt(text);
-      return { ok: true };
-    }
+export async function sendMessage(ctx, { agentId, text } = {}) {
+  if (!agentId || !text || typeof text !== 'string') {
+    return { ok: false, error: 'Missing agentId or text' };
+  }
+  const hiveDir = getHiveDir(ctx);
+  const messagesFile = path.join(hiveDir, 'messages.json');
+  const messages = readJsonSafe(messagesFile, []);
+  messages.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, to: agentId, from: 'user', text, ts: Date.now() });
+  writeJsonSafe(messagesFile, messages.slice(-200));
+
+  const target = ctx.agents?.get?.(agentId);
+  if (!target) {
     return { ok: true, queued: true };
-  },
-  saveTask(ctx, { id, title, status, owner } = {}) {
-    if (!title || typeof title !== 'string') {
-      return { ok: false, error: 'Missing task title' };
-    }
-    const hiveDir = getHiveDir(ctx);
-    const tasksFile = path.join(hiveDir, 'tasks.json');
-    const tasks = readJsonSafe(tasksFile, []);
-    const now = Date.now();
-    if (id) {
-      const idx = tasks.findIndex((t) => t.id === id);
-      if (idx >= 0) {
-        tasks[idx] = { ...tasks[idx], title, status: status || tasks[idx].status, owner: owner ?? tasks[idx].owner, updatedAt: now };
-        writeJsonSafe(tasksFile, tasks);
-        return { ok: true, task: tasks[idx] };
-      }
-    }
-    const task = {
-      id: `task-${now}-${Math.random().toString(36).slice(2, 6)}`,
-      title: title.trim(),
-      status: status || 'todo',
-      owner: owner || 'lead',
-      createdAt: now,
-      updatedAt: now,
-    };
-    tasks.push(task);
-    writeJsonSafe(tasksFile, tasks);
-    return { ok: true, task };
-  },
-  deleteTask(ctx, { id } = {}) {
-    if (!id) return { ok: false, error: 'Missing task id' };
-    const hiveDir = getHiveDir(ctx);
-    const tasksFile = path.join(hiveDir, 'tasks.json');
-    const tasks = readJsonSafe(tasksFile, []).filter((t) => t.id !== id);
-    writeJsonSafe(tasksFile, tasks);
+  }
+  if (typeof target.send === 'function') {
+    await target.send(text);
     return { ok: true };
-  },
-};
+  }
+  if (typeof target.prompt === 'function') {
+    await target.prompt(text);
+    return { ok: true };
+  }
+  return { ok: true, queued: true };
+}
 
-export function apply() {}
+export function saveTask(ctx, { id, title, status, owner } = {}) {
+  if (!title || typeof title !== 'string') {
+    return { ok: false, error: 'Missing task title' };
+  }
+  const hiveDir = getHiveDir(ctx);
+  const tasksFile = path.join(hiveDir, 'tasks.json');
+  const tasks = readJsonSafe(tasksFile, []);
+  const now = Date.now();
+  if (id) {
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx >= 0) {
+      tasks[idx] = { ...tasks[idx], title, status: status || tasks[idx].status, owner: owner ?? tasks[idx].owner, updatedAt: now };
+      writeJsonSafe(tasksFile, tasks);
+      return { ok: true, task: tasks[idx] };
+    }
+  }
+  const task = {
+    id: `task-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    title: title.trim(),
+    status: status || 'todo',
+    owner: owner || 'lead',
+    createdAt: now,
+    updatedAt: now,
+  };
+  tasks.push(task);
+  writeJsonSafe(tasksFile, tasks);
+  return { ok: true, task };
+}
+
+export function deleteTask(ctx, { id } = {}) {
+  if (!id) return { ok: false, error: 'Missing task id' };
+  const hiveDir = getHiveDir(ctx);
+  const tasksFile = path.join(hiveDir, 'tasks.json');
+  const tasks = readJsonSafe(tasksFile, []).filter((t) => t.id !== id);
+  writeJsonSafe(tasksFile, tasks);
+  return { ok: true };
+}
+
+export function apply(ctx) {
+  ctx.effect(() => {
+    const r1 = ctx.connection.fetch.register({
+      method: 'GET',
+      path: '/api/office-floor/state',
+      handler: () => Response.json(getFloorState(ctx)),
+    });
+    const r2 = ctx.connection.fetch.register({
+      method: 'POST',
+      path: '/api/office-floor/send',
+      handler: async (req) => Response.json(await sendMessage(ctx, await req.json())),
+    });
+    const r3 = ctx.connection.fetch.register({
+      method: 'POST',
+      path: '/api/office-floor/task',
+      handler: async (req) => Response.json(saveTask(ctx, await req.json())),
+    });
+    const r4 = ctx.connection.fetch.register({
+      method: 'POST',
+      path: '/api/office-floor/task/delete',
+      handler: async (req) => Response.json(deleteTask(ctx, await req.json())),
+    });
+    return () => {
+      r1?.();
+      r2?.();
+      r3?.();
+      r4?.();
+    };
+  }, 'office-floor-routes');
+}
