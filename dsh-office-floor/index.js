@@ -120,24 +120,27 @@ export function deleteTask(ctx, { id } = {}) {
 export function apply(ctx) {
   ctx.effect(() => {
     const r1 = ctx.connection.fetch.register({
-      method: 'GET',
+      methods: ['GET'],
       path: '/api/office-floor/state',
-      handler: () => Response.json(getFloorState(ctx)),
+      fetch: () => Response.json(getFloorState(ctx)),
     });
     const r2 = ctx.connection.fetch.register({
-      method: 'POST',
+      methods: ['POST'],
       path: '/api/office-floor/send',
-      handler: async (req) => Response.json(await sendMessage(ctx, await req.json())),
+      requestBody: 'buffered',
+      fetch: async (req) => Response.json(await sendMessage(ctx, await req.json())),
     });
     const r3 = ctx.connection.fetch.register({
-      method: 'POST',
+      methods: ['POST'],
       path: '/api/office-floor/task',
-      handler: async (req) => Response.json(saveTask(ctx, await req.json())),
+      requestBody: 'buffered',
+      fetch: async (req) => Response.json(saveTask(ctx, await req.json())),
     });
     const r4 = ctx.connection.fetch.register({
-      method: 'POST',
+      methods: ['POST'],
       path: '/api/office-floor/task/delete',
-      handler: async (req) => Response.json(deleteTask(ctx, await req.json())),
+      requestBody: 'buffered',
+      fetch: async (req) => Response.json(deleteTask(ctx, await req.json())),
     });
     return () => {
       r1?.();
