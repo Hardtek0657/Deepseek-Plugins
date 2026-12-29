@@ -128,7 +128,7 @@ window.__ModuleLoader__.load({
             oy = Math.floor((hPx - mapH * scale) / 2);
 
             for (const layer of tmj.layers || []) {
-              if (layer.type !== 'tilelayer' || layer.visible === false || !Array.isArray(layer.data)) continue;
+              if (layer.type !== 'tilelayer' || layer.visible === false || layer.name === 'collision' || !Array.isArray(layer.data)) continue;
               const tw = tmj.tilewidth;
               const th = tmj.tileheight;
               for (let idx = 0; idx < layer.data.length; idx++) {
