@@ -52,6 +52,46 @@ window.__ModuleLoader__.load({
     function OfficeCanvas({ agents, selectedId, onSelect }) {
       const canvasRef = useRef(null);
       const hitboxesRef = useRef([]);
+      const mapRef = useRef(null);
+
+      useEffect(() => {
+        let cancelled = false;
+        Promise.all([
+          fetch('/api/office-floor/assets/office.tmj').then((r) => r.json()),
+          new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = '/api/office-floor/assets/a5-office-floors-walls.png';
+          }),
+          new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = '/api/office-floor/assets/office-tileset.png';
+          }),
+        ]).then(([tmj, a5Img, officeImg]) => {
+          if (cancelled || !tmj) return;
+          const tilesets = (tmj.tilesets || []).map((ts) => {
+            const name = (ts.image || '').toLowerCase();
+            const img = name.includes('a5') ? a5Img : officeImg;
+            return { ...ts, img };
+          }).sort((a, b) => a.firstgid - b.firstgid);
+
+          const desks = [];
+          for (const layer of tmj.layers || []) {
+            if (layer.type === 'objectgroup' && Array.isArray(layer.objects)) {
+              for (const obj of layer.objects) {
+                if (obj.name && (obj.name.toLowerCase().includes('desk') || obj.type === 'desk' || obj.name === 'michael')) {
+                  desks.push({ x: obj.x, y: obj.y, name: obj.name });
+                }
+              }
+            }
+          }
+          mapRef.current = { tmj, tilesets, desks };
+        }).catch(() => {});
+        return () => { cancelled = true; };
+      }, []);
 
       useEffect(() => {
         const canvas = canvasRef.current;
@@ -70,107 +110,89 @@ window.__ModuleLoader__.load({
           }
           ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx2d.imageSmoothingEnabled = false;
+          ctx2d.fillStyle = '#161822';
+          ctx2d.fillRect(0, 0, w, hPx);
 
-          // Floor tiles
-          const tile = 32;
-          for (let y = 0; y < hPx; y += tile) {
-            for (let x = 0; x < w; x += tile) {
-              const alt = ((x / tile) + (y / tile)) % 2 === 0;
-              ctx2d.fillStyle = y < 44 ? '#232638' : (alt ? '#1b1e2b' : '#1e2130');
-              ctx2d.fillRect(x, y, tile, tile);
+          const loaded = mapRef.current;
+          const boxes = [];
+          let scale = 2;
+          let ox = 0;
+          let oy = 0;
+
+          if (loaded && loaded.tmj) {
+            const { tmj, tilesets } = loaded;
+            const mapW = tmj.width * tmj.tilewidth;
+            const mapH = tmj.height * tmj.tileheight;
+            scale = Math.max(1, Math.min(w / mapW, hPx / mapH));
+            ox = Math.floor((w - mapW * scale) / 2);
+            oy = Math.floor((hPx - mapH * scale) / 2);
+
+            for (const layer of tmj.layers || []) {
+              if (layer.type !== 'tilelayer' || layer.visible === false || !Array.isArray(layer.data)) continue;
+              const tw = tmj.tilewidth;
+              const th = tmj.tileheight;
+              for (let idx = 0; idx < layer.data.length; idx++) {
+                const rawGid = layer.data[idx];
+                if (!rawGid) continue;
+                const gid = rawGid & 0x1fffffff;
+                let ts = null;
+                for (let t = tilesets.length - 1; t >= 0; t--) {
+                  if (gid >= tilesets[t].firstgid) { ts = tilesets[t]; break; }
+                }
+                if (!ts || !ts.img) continue;
+                const localId = gid - ts.firstgid;
+                const cols = ts.columns || Math.floor(ts.img.width / ts.tilewidth);
+                const sx = (localId % cols) * ts.tilewidth;
+                const sy = Math.floor(localId / cols) * ts.tileheight;
+                const dx = ox + (idx % tmj.width) * tw * scale;
+                const dy = oy + Math.floor(idx / tmj.width) * th * scale;
+                ctx2d.drawImage(ts.img, sx, sy, ts.tilewidth, ts.tileheight, dx, dy, tw * scale, th * scale);
+              }
             }
           }
-          // Top wall trim & office sign
-          ctx2d.fillStyle = '#2d324a';
-          ctx2d.fillRect(0, 40, w, 6);
-          ctx2d.fillStyle = '#f4d35e';
-          ctx2d.font = 'bold 12px monospace';
-          ctx2d.fillText('MUNDER DIFFLIN · LIVE FLOOR', 16, 26);
 
-          // Decorative plant in corner
-          ctx2d.fillStyle = '#6b4226';
-          ctx2d.fillRect(w - 44, 58, 20, 16);
-          ctx2d.fillStyle = '#2ecc71';
-          ctx2d.fillRect(w - 48, 44, 28, 16);
-          ctx2d.fillStyle = '#27ae60';
-          ctx2d.fillRect(w - 42, 38, 16, 10);
-
-          const boxes = [];
-          const cols = Math.max(1, Math.floor((w - 48) / 170));
-          const startX = 28;
-          const startY = 76;
-
-          if (agents.length === 0) {
-            ctx2d.fillStyle = 'rgba(255,255,255,0.55)';
-            ctx2d.font = '13px sans-serif';
-            ctx2d.fillText('No active agents right now. Start a session or spawn a subagent.', 28, 110);
-          }
+          const fallbackSpots = [
+            { x: 120, y: 110 }, { x: 240, y: 110 }, { x: 360, y: 110 },
+            { x: 120, y: 210 }, { x: 240, y: 210 }, { x: 360, y: 210 },
+          ];
+          const spots = (loaded?.desks?.length ? loaded.desks : fallbackSpots);
 
           agents.forEach((agent, i) => {
-            const col = i % cols;
-            const row = Math.floor(i / cols);
-            const dx = startX + col * 170;
-            const dy = startY + row * 145;
+            const spot = spots[i % spots.length];
+            const dx = ox + spot.x * scale;
+            const dy = oy + spot.y * scale;
             const isSel = agent.id === selectedId;
             const isRunning = agent.status === 'running';
             const bob = isRunning ? Math.sin(now / 140 + i) * 2.5 : Math.sin(now / 600 + i) * 1;
 
-            // Selection ring
             if (isSel) {
               ctx2d.strokeStyle = '#4f8ff7';
               ctx2d.lineWidth = 2;
-              ctx2d.strokeRect(dx - 6, dy - 6, 148, 124);
+              ctx2d.strokeRect(dx - 18, dy - 26, 36, 46);
             }
 
-            // Chair
-            ctx2d.fillStyle = '#2c3044';
-            ctx2d.fillRect(dx + 52, dy + 16, 32, 16);
-
-            // Character (head + body)
-            const shirt = agent.role === 'lead' ? '#f4d35e' : '#4f8ff7';
-            ctx2d.fillStyle = shirt;
-            ctx2d.fillRect(dx + 54, dy + 24 + bob, 28, 22);
+            ctx2d.fillStyle = agent.role === 'lead' ? '#f4d35e' : '#4f8ff7';
+            ctx2d.fillRect(dx - 10, dy - 6 + bob, 20, 16);
             ctx2d.fillStyle = '#f2c9a0';
-            ctx2d.fillRect(dx + 58, dy + 8 + bob, 20, 18);
-            // Eyes
+            ctx2d.fillRect(dx - 7, dy - 20 + bob, 14, 14);
             ctx2d.fillStyle = '#14161f';
-            ctx2d.fillRect(dx + 63, dy + 15 + bob, 3, 3);
-            ctx2d.fillRect(dx + 71, dy + 15 + bob, 3, 3);
+            ctx2d.fillRect(dx - 4, dy - 14 + bob, 2, 2);
+            ctx2d.fillRect(dx + 2, dy - 14 + bob, 2, 2);
 
-            // Desk
-            ctx2d.fillStyle = '#8b5a2b';
-            ctx2d.fillRect(dx + 12, dy + 44, 112, 34);
-            ctx2d.fillStyle = '#a06b38';
-            ctx2d.fillRect(dx + 12, dy + 44, 112, 6);
-
-            // Monitor
-            ctx2d.fillStyle = '#11131c';
-            ctx2d.fillRect(dx + 48, dy + 32, 40, 22);
-            ctx2d.fillStyle = isRunning ? '#2ecc71' : '#3a415c';
-            ctx2d.fillRect(dx + 51, dy + 35, 34, 16);
-            if (isRunning) {
-              const barW = 10 + ((Math.floor(now / 120) + i * 7) % 20);
-              ctx2d.fillStyle = '#a8f0c6';
-              ctx2d.fillRect(dx + 53, dy + 39, barW, 3);
-              ctx2d.fillRect(dx + 53, dy + 45, 22, 2);
-            }
-
-            // Status dot + nameplate
             ctx2d.fillStyle = isRunning ? '#2ecc71' : (agent.status === 'waiting' ? '#f1c40f' : '#7f8c8d');
             ctx2d.beginPath();
-            ctx2d.arc(dx + 18, dy + 94, 4, 0, Math.PI * 2);
+            ctx2d.arc(dx, dy - 26 + bob, 3.5, 0, Math.PI * 2);
             ctx2d.fill();
 
+            ctx2d.fillStyle = 'rgba(16,18,26,0.82)';
+            ctx2d.fillRect(dx - 34, dy + 12, 68, 15);
             ctx2d.fillStyle = '#e6e8f0';
-            ctx2d.font = 'bold 12px sans-serif';
-            const label = (agent.title || agent.name || 'Agent').slice(0, 14);
-            ctx2d.fillText(label, dx + 28, dy + 98);
+            ctx2d.font = 'bold 10px sans-serif';
+            ctx2d.textAlign = 'center';
+            ctx2d.fillText((agent.title || agent.name || 'Agent').slice(0, 11), dx, dy + 23);
+            ctx2d.textAlign = 'left';
 
-            ctx2d.fillStyle = 'rgba(230,232,240,0.6)';
-            ctx2d.font = '10px monospace';
-            ctx2d.fillText(agent.role === 'lead' ? 'MANAGER' : 'SUBAGENT', dx + 28, dy + 111);
-
-            boxes.push({ id: agent.id, x: dx - 6, y: dy - 6, w: 148, h: 124 });
+            boxes.push({ id: agent.id, x: dx - 22, y: dy - 30, w: 44, h: 58 });
           });
 
           hitboxesRef.current = boxes;

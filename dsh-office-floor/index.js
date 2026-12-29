@@ -118,6 +118,7 @@ export function deleteTask(ctx, { id } = {}) {
 }
 
 export function apply(ctx) {
+  const pluginDir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
   ctx.effect(() => {
     const r1 = ctx.connection.fetch.register({
       methods: ['GET'],
@@ -142,11 +143,29 @@ export function apply(ctx) {
       requestBody: 'buffered',
       fetch: async (req) => Response.json(deleteTask(ctx, await req.json())),
     });
+    const r5 = ctx.connection.fetch.register({
+      methods: ['GET'],
+      path: '/api/office-floor/assets/office.tmj',
+      fetch: () => new Response(fs.readFileSync(path.join(pluginDir, 'assets/maps/office.tmj')), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    });
+    const r6 = ctx.connection.fetch.register({
+      methods: ['GET'],
+      path: '/api/office-floor/assets/a5-office-floors-walls.png',
+      fetch: () => new Response(fs.readFileSync(path.join(pluginDir, 'assets/tilesets/a5-office-floors-walls.png')), {
+        headers: { 'Content-Type': 'image/png' },
+      }),
+    });
+    const r7 = ctx.connection.fetch.register({
+      methods: ['GET'],
+      path: '/api/office-floor/assets/office-tileset.png',
+      fetch: () => new Response(fs.readFileSync(path.join(pluginDir, 'assets/tilesets/office-tileset.png')), {
+        headers: { 'Content-Type': 'image/png' },
+      }),
+    });
     return () => {
-      r1?.();
-      r2?.();
-      r3?.();
-      r4?.();
+      r1?.(); r2?.(); r3?.(); r4?.(); r5?.(); r6?.(); r7?.();
     };
   }, 'office-floor-routes');
 }
