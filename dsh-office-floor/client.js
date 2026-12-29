@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useCallback } = React;
+    const { useState, useEffect, useCallback, useRef } = React;
 
     const PANEL_ID = 'office-floor';
     const COLUMNS = [
@@ -23,24 +23,14 @@ window.__ModuleLoader__.load({
       .of-btn:hover { background: var(--surface-hover, rgba(128,128,128,0.16)); }
       .of-btn[data-active="true"] { border-color: var(--accent, #4f8ff7); background: rgba(79,143,247,0.16); font-weight: 600; }
       .of-body { display: grid; grid-template-columns: 1fr 300px; gap: 16px; flex: 1; min-height: 0; }
-      .of-floor { position: relative; border-radius: 12px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: radial-gradient(circle at 1px 1px, rgba(128,128,128,0.14) 1px, transparent 0) 0 0 / 24px 24px, var(--bg-elevated, rgba(128,128,128,0.04)); padding: 20px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-content: start; gap: 16px; }
-      .of-desk { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: var(--bg, rgba(20,20,24,0.65)); cursor: pointer; text-align: left; transition: transform 120ms ease, border-color 120ms ease; }
-      .of-desk:hover { transform: translateY(-2px); border-color: var(--accent, #4f8ff7); }
-      .of-desk[data-selected="true"] { border-color: var(--accent, #4f8ff7); box-shadow: 0 0 0 1px var(--accent, #4f8ff7); }
-      .of-desk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .of-avatar { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: rgba(79,143,247,0.18); color: #6ea8fe; }
-      .of-desk[data-role="lead"] .of-avatar { background: rgba(244,211,94,0.2); color: #f4d35e; }
-      .of-dot { width: 8px; height: 8px; border-radius: 999px; background: #6c757d; }
-      .of-dot[data-status="running"] { background: #2ecc71; box-shadow: 0 0 8px #2ecc71; }
-      .of-dot[data-status="waiting"] { background: #f1c40f; }
-      .of-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .of-role { font-size: 11px; opacity: 0.65; }
+      .of-canvas-wrap { position: relative; border-radius: 12px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: #161822; overflow: hidden; display: flex; align-items: stretch; justify-content: stretch; min-height: 0; }
+      .of-canvas { width: 100%; height: 100%; display: block; cursor: pointer; image-rendering: pixelated; }
       .of-inspector { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; border: 1px solid var(--border, rgba(128,128,128,0.25)); background: var(--surface, rgba(128,128,128,0.05)); min-height: 0; }
       .of-meta { font-size: 12px; opacity: 0.8; display: flex; flex-direction: column; gap: 4px; word-break: break-all; }
       .of-form { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
       .of-input { width: 100%; min-height: 72px; resize: vertical; padding: 8px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.3)); background: transparent; color: inherit; font: inherit; font-size: 12px; box-sizing: border-box; }
       .of-line-input { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border, rgba(128,128,128,0.3)); background: transparent; color: inherit; font: inherit; font-size: 12px; }
-      .of-empty { opacity: 0.65; font-size: 13px; grid-column: 1 / -1; text-align: center; padding: 40px 16px; }
+      .of-empty { opacity: 0.65; font-size: 13px; text-align: center; padding: 40px 16px; }
       .of-err { font-size: 11px; color: #ff6b6b; }
       .of-board { display: grid; grid-template-columns: repeat(4, minmax(180px, 1fr)); gap: 12px; flex: 1; min-height: 0; overflow: auto; }
       .of-col { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--border, rgba(128,128,128,0.22)); background: var(--surface, rgba(128,128,128,0.04)); min-height: 200px; }
@@ -56,6 +46,151 @@ window.__ModuleLoader__.load({
       return h('svg', { viewBox: '0 0 20 20', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 },
         h('rect', { x: 2.5, y: 3.5, width: 15, height: 13, rx: 2 }),
         h('path', { d: 'M2.5 8.5h15M8 8.5v8' })
+      );
+    }
+
+    function OfficeCanvas({ agents, selectedId, onSelect }) {
+      const canvasRef = useRef(null);
+      const hitboxesRef = useRef([]);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx2d = canvas.getContext('2d');
+        let rafId = 0;
+
+        function draw(now) {
+          const rect = canvas.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          const w = Math.max(320, Math.floor(rect.width));
+          const hPx = Math.max(240, Math.floor(rect.height));
+          if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(hPx * dpr)) {
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(hPx * dpr);
+          }
+          ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx2d.imageSmoothingEnabled = false;
+
+          // Floor tiles
+          const tile = 32;
+          for (let y = 0; y < hPx; y += tile) {
+            for (let x = 0; x < w; x += tile) {
+              const alt = ((x / tile) + (y / tile)) % 2 === 0;
+              ctx2d.fillStyle = y < 44 ? '#232638' : (alt ? '#1b1e2b' : '#1e2130');
+              ctx2d.fillRect(x, y, tile, tile);
+            }
+          }
+          // Top wall trim & office sign
+          ctx2d.fillStyle = '#2d324a';
+          ctx2d.fillRect(0, 40, w, 6);
+          ctx2d.fillStyle = '#f4d35e';
+          ctx2d.font = 'bold 12px monospace';
+          ctx2d.fillText('MUNDER DIFFLIN · LIVE FLOOR', 16, 26);
+
+          // Decorative plant in corner
+          ctx2d.fillStyle = '#6b4226';
+          ctx2d.fillRect(w - 44, 58, 20, 16);
+          ctx2d.fillStyle = '#2ecc71';
+          ctx2d.fillRect(w - 48, 44, 28, 16);
+          ctx2d.fillStyle = '#27ae60';
+          ctx2d.fillRect(w - 42, 38, 16, 10);
+
+          const boxes = [];
+          const cols = Math.max(1, Math.floor((w - 48) / 170));
+          const startX = 28;
+          const startY = 76;
+
+          if (agents.length === 0) {
+            ctx2d.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx2d.font = '13px sans-serif';
+            ctx2d.fillText('No active agents right now. Start a session or spawn a subagent.', 28, 110);
+          }
+
+          agents.forEach((agent, i) => {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const dx = startX + col * 170;
+            const dy = startY + row * 145;
+            const isSel = agent.id === selectedId;
+            const isRunning = agent.status === 'running';
+            const bob = isRunning ? Math.sin(now / 140 + i) * 2.5 : Math.sin(now / 600 + i) * 1;
+
+            // Selection ring
+            if (isSel) {
+              ctx2d.strokeStyle = '#4f8ff7';
+              ctx2d.lineWidth = 2;
+              ctx2d.strokeRect(dx - 6, dy - 6, 148, 124);
+            }
+
+            // Chair
+            ctx2d.fillStyle = '#2c3044';
+            ctx2d.fillRect(dx + 52, dy + 16, 32, 16);
+
+            // Character (head + body)
+            const shirt = agent.role === 'lead' ? '#f4d35e' : '#4f8ff7';
+            ctx2d.fillStyle = shirt;
+            ctx2d.fillRect(dx + 54, dy + 24 + bob, 28, 22);
+            ctx2d.fillStyle = '#f2c9a0';
+            ctx2d.fillRect(dx + 58, dy + 8 + bob, 20, 18);
+            // Eyes
+            ctx2d.fillStyle = '#14161f';
+            ctx2d.fillRect(dx + 63, dy + 15 + bob, 3, 3);
+            ctx2d.fillRect(dx + 71, dy + 15 + bob, 3, 3);
+
+            // Desk
+            ctx2d.fillStyle = '#8b5a2b';
+            ctx2d.fillRect(dx + 12, dy + 44, 112, 34);
+            ctx2d.fillStyle = '#a06b38';
+            ctx2d.fillRect(dx + 12, dy + 44, 112, 6);
+
+            // Monitor
+            ctx2d.fillStyle = '#11131c';
+            ctx2d.fillRect(dx + 48, dy + 32, 40, 22);
+            ctx2d.fillStyle = isRunning ? '#2ecc71' : '#3a415c';
+            ctx2d.fillRect(dx + 51, dy + 35, 34, 16);
+            if (isRunning) {
+              const barW = 10 + ((Math.floor(now / 120) + i * 7) % 20);
+              ctx2d.fillStyle = '#a8f0c6';
+              ctx2d.fillRect(dx + 53, dy + 39, barW, 3);
+              ctx2d.fillRect(dx + 53, dy + 45, 22, 2);
+            }
+
+            // Status dot + nameplate
+            ctx2d.fillStyle = isRunning ? '#2ecc71' : (agent.status === 'waiting' ? '#f1c40f' : '#7f8c8d');
+            ctx2d.beginPath();
+            ctx2d.arc(dx + 18, dy + 94, 4, 0, Math.PI * 2);
+            ctx2d.fill();
+
+            ctx2d.fillStyle = '#e6e8f0';
+            ctx2d.font = 'bold 12px sans-serif';
+            const label = (agent.title || agent.name || 'Agent').slice(0, 14);
+            ctx2d.fillText(label, dx + 28, dy + 98);
+
+            ctx2d.fillStyle = 'rgba(230,232,240,0.6)';
+            ctx2d.font = '10px monospace';
+            ctx2d.fillText(agent.role === 'lead' ? 'MANAGER' : 'SUBAGENT', dx + 28, dy + 111);
+
+            boxes.push({ id: agent.id, x: dx - 6, y: dy - 6, w: 148, h: 124 });
+          });
+
+          hitboxesRef.current = boxes;
+          rafId = requestAnimationFrame(draw);
+        }
+
+        rafId = requestAnimationFrame(draw);
+        return () => cancelAnimationFrame(rafId);
+      }, [agents, selectedId]);
+
+      function handleClick(e) {
+        const rect = canvasRef.current.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const hit = hitboxesRef.current.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+        if (hit) onSelect(hit.id);
+      }
+
+      return h('div', { className: 'of-canvas-wrap' },
+        h('canvas', { ref: canvasRef, className: 'of-canvas', onClick: handleClick })
       );
     }
 
@@ -159,27 +294,7 @@ window.__ModuleLoader__.load({
               )
             ),
             tab === 'floor' && h('div', { className: 'of-body' },
-              h('div', { className: 'of-floor' },
-                agents.length === 0
-                  ? h('div', { className: 'of-empty' }, 'No active agents right now. Start a session or spawn a subagent to populate the floor.')
-                  : agents.map((agent) =>
-                      h('button', {
-                        key: agent.id,
-                        type: 'button',
-                        className: 'of-desk',
-                        'data-selected': String(agent.id === selectedId),
-                        'data-role': agent.role,
-                        onClick: () => setSelectedId(agent.id),
-                      },
-                        h('div', { className: 'of-desk-top' },
-                          h('div', { className: 'of-avatar' }, (agent.name || 'A').slice(0, 2).toUpperCase()),
-                          h('span', { className: 'of-dot', 'data-status': agent.status })
-                        ),
-                        h('div', { className: 'of-name' }, agent.title || agent.name),
-                        h('div', { className: 'of-role' }, `${agent.role === 'lead' ? 'Manager (Lead)' : 'Subagent'} · ${agent.status}`)
-                      )
-                    )
-              ),
+              h(OfficeCanvas, { agents, selectedId, onSelect: setSelectedId }),
               h('div', { className: 'of-inspector' },
                 selected
                   ? [
