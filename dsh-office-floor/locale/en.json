@@ -1,4 +1,5 @@
 {
+  "meta": {"title":"Office Floor","description":"Inspect live agents, send messages, move tasks and search workspace notes. The map uses separately licensed local artwork."},
   "panelLabel": "Office Floor",
   "title": "Office Floor",
   "subtitle": "Live agents & subagents at their desks",

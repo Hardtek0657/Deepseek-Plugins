@@ -1,37 +1,7 @@
-# Asset attribution
+# Office Floor credits
 
-The office tilesets and Tiled maps in this directory are vendored from
-[`shahar061/the-office`](https://github.com/shahar061/the-office) (project code: ISC).
+Office Floor adapts the framing math from [Munder Difflin](https://github.com/HarnessMD/munder-difflin/blob/main/src/renderer/src/scene/office/framing.ts), copyright 2026 Chaitanya Giri, under the MIT license reproduced in LICENSE-MUNDER. The agent sprites and standard floor are original to this plugin.
 
-## Pixel art from LimeZu (licensed)
+The existing local Tiled map and tilesets originated from [the-office](https://github.com/shahar061/the-office) via Munder Difflin. Modern Interiors artwork by [LimeZu](https://limezu.itch.io/) is separately licensed. The [upstream asset notice](https://github.com/HarnessMD/munder-difflin/blob/main/LICENSE-ASSETS) and [Complete Version terms](https://github.com/HarnessMD/munder-difflin/blob/main/src/renderer/src/assets/tilesets/LIMEZUASSETS-LICENSE.txt) are distinct from the code license. Upstream's purchase is not evidence of a license for another developer.
 
-The tilesets (`tilesets/*.png`) are from **Modern Interiors - RPG Tileset [16X16]** by
-[LimeZu](https://limezu.itch.io/moderninteriors), used under the **Complete Version licence**
-purchased on 2026-08-20 (see `tilesets/LIMEZUASSETS-LICENSE.txt`):
-
-- ✅ May be **edited and used in any commercial or non-commercial project**.
-- ❌ May not be resold, or edited and resold.
-- ⚠️ **Credits are required**, linking to <https://limezu.itch.io/>. This obligation is live. The
-  link must stay in the README acknowledgements, in the app's about/credits surface, and on the
-  website. Removing it breaks the licence.
-
-The three bundled tilesets are `interiors.png`, `office-tileset.png` and
-`a5-office-floors-walls.png`. Each one is imported by `scene/office/themeRegistry.ts` and actually
-drawn on the office floor. Nothing else in this directory is LimeZu art.
-
-## The Office cast is *not* LimeZu art
-
-Every character, meaning the card portraits and the walking sprites on the office floor, is drawn
-procedurally in [`scene/office/portraitArt.ts`](../scene/office/portraitArt.ts) from per-character
-recipes. These are original, fully custom-drawn busts, not recolours of anyone else's sprites, and
-they carry no third-party licence.
-
-This was not always true. The cast was once recoloured from LimeZu's `Adam/Alex/Amelia/Bob` walk
-sheets; those sheets were deleted on 2026-08-20 once nothing referenced them any more. If you are
-reading old commits or an old copy of this file, that is the change you are looking at.
-
-## Tiled map
-
-`maps/office.tmj` and `maps/brooklyn99.tmj` are Tiled JSON maps built on the LimeZu tilesets
-above. Both are imported by `themeRegistry.ts`; a map that nothing imports is not shipped, and
-should be deleted rather than left to imply an asset is in use.
+Use the local map only with appropriate rights. Keep the credit visible in the app, accompanying documentation and any project website. Do not redistribute the raw map or tilesets. The package file list excludes the assets directory; a checkout or source archive may still contain it.
