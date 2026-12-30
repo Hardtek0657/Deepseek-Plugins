@@ -1,11 +1,19 @@
-/**
- * Host half of "No workspace".
- *
- * The feature is entirely client-side — it creates a Session through the client
- * `sessions` service and navigates with `uiWorkspace` — so this row exists to
- * compose the package and let the Client module loader serve `client.js`. It
- * registers nothing on the Host.
- */
-export function apply() {
-  // No Host resources: see client.js for the control itself.
+import { mkdir, mkdtemp } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export const inject = ['connection']
+
+export function apply(ctx) {
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: '/api/no-workspace/new',
+    methods: ['POST'],
+    requestBody: 'buffered',
+    async fetch(request) {
+      if (request.headers.get('x-new-chat') !== '1') return new Response(null, { status: 403 })
+      const root = join(homedir(), '.dsh-general-chats')
+      await mkdir(root, { recursive: true, mode: 0o700 })
+      return Response.json({ path: await mkdtemp(join(root, 'Chat-')) })
+    },
+  }))
 }

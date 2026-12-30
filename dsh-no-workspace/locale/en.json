@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "No workspace",
-    "description": "Adds a sidebar action that starts a chat belonging to no workspace, for work that should not be filed under a project."
+    "description": "Adds a No workspace button to the new chat screen."
   }
 }

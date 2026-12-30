@@ -3,10 +3,10 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Carries the No workspace dropdown patch for the official Harness profile.",
+  "description": "Starts a chat in a fresh folder outside your projects.",
   "meta": {
     "title": "No workspace",
-    "description": "Adds a No workspace choice to the workspace picker for chats that should not be filed under a project."
+    "description": "Adds a No workspace button to the new chat screen."
   },
   "exports": {
     ".": "./index.js",
