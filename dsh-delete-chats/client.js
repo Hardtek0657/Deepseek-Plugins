@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     async function postJson(path, body) {
       const res = await fetch(path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-delete-chat': '1' },
         body: JSON.stringify(body),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -44,13 +44,11 @@ window.__ModuleLoader__.load({
     }
 
     function DeleteChatOverlay({ store }) {
-      const [snap, setSnap] = React.useState(store.get)
+      const snap = React.useSyncExternalStore(store.subscribe, store.get)
       const [preflight, setPreflight] = React.useState({ status: 'idle', reason: '' })
       const [deleting, setDeleting] = React.useState(false)
       const [networkLost, setNetworkLost] = React.useState(false)
       const cancelRef = React.useRef(null)
-
-      React.useEffect(() => store.subscribe(() => setSnap(store.get())), [store])
 
       const pending = snap.pending
       const notice = snap.notice
@@ -61,7 +59,7 @@ window.__ModuleLoader__.load({
         try {
           const res = await postJson(PREFLIGHT_PATH, { sessionId })
           if (res.ok) {
-            setPreflight({ status: 'ready', reason: '' })
+            setPreflight({ status: 'ready', loaded: res.loaded })
           } else {
             setPreflight({ status: 'blocked', reason: res.reason || 'Chat cannot be deleted right now.' })
           }
@@ -111,7 +109,9 @@ window.__ModuleLoader__.load({
           const warnings = Array.isArray(res.warnings) ? res.warnings : []
           store.set({
             pending: null,
-            notice: warnings.length > 0
+            notice: res.deferred
+              ? { kind: 'warning', persistent: true, text: `Archived "${pending.title}". History deletion is queued until DSH releases the chat or next starts.` }
+              : warnings.length > 0
               ? {
                   kind: 'warning',
                   persistent: true,
@@ -224,6 +224,7 @@ window.__ModuleLoader__.load({
                 'p',
                 { style: { margin: '0 0 12px', fontSize: '13px', color: '#d4d4d8', lineHeight: 1.45 } },
                 `This will permanently delete "${pending.title}" and its session logs. Workspace files and attachments are not removed. There is no undo.`,
+                preflight.loaded && ' This idle chat will be archived now and deleted when DSH releases it or next starts.',
               ),
               preflight.status === 'checking'
                 ? h('p', { style: { margin: '0 0 14px', fontSize: '12px', color: '#a1a1aa' } }, 'Checking chat status…')
@@ -345,15 +346,15 @@ window.__ModuleLoader__.load({
             id: 'delete-chat',
             order: 90,
           },
-          function DeleteChatMenuItem({ session, close }) {
-            const sessionId = session?.id ?? session?.sessionId
-            const title = session?.title || 'Untitled chat'
+          function DeleteChatMenuItem({ sessionId, displayTitle, useMenuOpenState }) {
+            const [, setMenuOpen] = useMenuOpenState()
+            const title = displayTitle || 'Untitled chat'
             return h(
               MenuItemButton,
               {
                 style: { color: '#ef4444' },
                 onSelect: () => {
-                  close?.()
+                  setMenuOpen(false)
                   if (sessionId) store.set({ pending: { sessionId, title } })
                 },
               },
@@ -368,7 +369,8 @@ window.__ModuleLoader__.load({
             id: 'delete-chat-overlay',
           },
           function DeleteChatOverlayWrapper() {
-            return h(DeleteChatOverlay, { store })
+            const { pending } = React.useSyncExternalStore(store.subscribe, store.get)
+            return h(DeleteChatOverlay, { store, key: pending?.sessionId })
           },
         )
 

@@ -1,191 +1,101 @@
-/**
- * Host half of @local/dsh-delete-chats.
- *
- * Exposes authenticated POST routes under `/api/delete-chats/preflight` and
- * `/api/delete-chats/delete` to validate and permanently remove an idle chat's
- * durable session directory and associated metadata.
- */
-import { lstatSync, realpathSync, rmSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
-
-const PREFLIGHT_PATH = '/api/delete-chats/preflight'
-const DELETE_PATH = '/api/delete-chats/delete'
+import { lstatSync, realpathSync, rmSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 
 export const name = 'delete-chats'
-export const inject = ['webServer', 'connection', 'agents']
+export const inject = ['connection', 'agents', 'sessions', 'sessionPersistence', 'workspaceRegistry']
 
-function json(status, body) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  })
-}
-
-function isValidSessionId(id) {
-  return typeof id === 'string' && id.length > 0 && id.length <= 128 && !/[\\/:*?"<>|\0]/.test(id) && !id.includes('..')
-}
-
-function resolveSessionsRoot(ctx) {
-  const jsonlConfig = ctx.config?.resolveConfigByPackage?.('@deepseek-ai/dsh-session-jsonl')
-  if (typeof jsonlConfig?.directory === 'string' && jsonlConfig.directory.length > 0) {
-    return resolve(jsonlConfig.directory)
+async function check(ctx, id) {
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}$/.test(id)) throw new Error('Invalid chat ID.')
+  const activity = await ctx.waterfall('workspace/session-activity', { sessionId: id }, async () => [])
+  if (activity.length) throw new Error('Stop active work and scheduled tasks before deleting this chat.')
+  const agent = ctx.agents.get(id)
+  if (agent && (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length))
+    throw new Error('Wait for the chat and queued messages to finish.')
+  const record = await ctx.sessionPersistence.stat(id)
+  if (record?.header.id !== id || record.location?.kind !== 'jsonl') throw new Error('No saved JSONL history found for this chat.')
+  const file = resolve(record.location.path)
+  const dir = dirname(file)
+  const root = realpathSync(join(ctx.get('profileContext').dir, '..', '..', 'sessions'))
+  if (basename(dir) !== id || dirname(dirname(dir)) !== root || realpathSync(dir) !== dir ||
+      !lstatSync(dir).isDirectory() || !lstatSync(file).isFile() || !/^session\.v\d+\.jsonl(?:\.zstd)?$/.test(basename(file))) {
+    throw new Error('Cannot verify the saved chat directory. Nothing was deleted.')
   }
-  const base = process.env.DSH_PROFILE_DIR ?? process.env.DSH_HOME
-  return base ? join(resolve(base), 'sessions') : undefined
+  return { dir, revision: record.revision }
 }
 
-function validateSessionDir(sessionsRoot, sessionId) {
-  if (!sessionsRoot) return { ok: false, reason: 'Session storage root could not be resolved.' }
-  let rootReal
+async function remove(ctx, id, { dir, revision }, deferred = false) {
+  const handle = await ctx.sessionPersistence.open(id, 'write')
+  const warnings = []
+  let deleted = false
   try {
-    rootReal = realpathSync(sessionsRoot)
-  } catch {
-    return { ok: false, reason: 'Session storage root does not exist.' }
-  }
-  const candidate = join(rootReal, sessionId)
-  let stat
-  try {
-    stat = lstatSync(candidate)
-  } catch (err) {
-    if (err?.code === 'ENOENT') return { ok: false, reason: 'Chat directory was not found on disk.' }
-    return { ok: false, reason: `Cannot inspect chat directory (${String(err?.code ?? err)}).` }
-  }
-  if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    return { ok: false, reason: 'Target is not a real session directory.' }
-  }
-  const targetReal = realpathSync(candidate)
-  if (!targetReal.startsWith(rootReal + sep)) {
-    return { ok: false, reason: 'Resolved path escapes the session storage root.' }
-  }
-  return { ok: true, path: targetReal }
-}
-
-async function preflight(ctx, sessionId) {
-  if (!isValidSessionId(sessionId)) {
-    return { ok: false, reason: 'Invalid session ID.' }
-  }
-
-  const agent = ctx.agents?.get?.(sessionId)
-  if (agent) {
-    if (agent.status === 'running') {
-      return { ok: false, reason: 'Chat is currently running. Stop it before deleting.' }
-    }
-    if (Array.isArray(agent.inbox) && agent.inbox.length > 0) {
-      return { ok: false, reason: 'Chat has queued messages. Clear them before deleting.' }
+    const current = await check(ctx, id)
+    if (current.dir !== dir || current.revision !== revision || ctx.sessions.get(id) || ctx.agents.get(id) ||
+        (deferred && !ctx.workspaceRegistry.archivedSessionIds.includes(id))) throw new Error('The chat changed. Try again.')
+    rmSync(dir, { recursive: true })
+    deleted = true
+  } finally {
+    try { await handle.close() } catch (error) {
+      if (!deleted) throw error
+      warnings.push(error.message)
     }
   }
-
+  const registry = ctx.workspaceRegistry
   try {
-    const activities = await ctx.waterfall('workspace/session-activity', { sessionId })
-    if (Array.isArray(activities) && activities.length > 0) {
-      return { ok: false, reason: 'Chat has active background work or scheduled tasks.' }
+    await registry.unpinSession(id)
+    await registry.unarchiveSession(id)
+    for (const workspace of registry.list()) {
+      if (workspace.sessionIds.includes(id)) await workspace.detachSession(id)
     }
-  } catch {
-    // Ignore if no activity listeners are registered.
-  }
-
-  const dirCheck = validateSessionDir(resolveSessionsRoot(ctx), sessionId)
-  if (!dirCheck.ok) return dirCheck
-
-  return { ok: true, path: dirCheck.path }
+  } catch (error) { warnings.push(error.message) }
+  try { ctx.emit('api-session/removed', id) } catch (error) { warnings.push(error.message) }
+  return { ok: true, warnings }
 }
 
-export function apply(ctx) {
-  let queue = Promise.resolve()
-  const serialize = (fn) => {
-    const next = queue.then(fn, fn)
-    queue = next.catch(() => {})
-    return next
-  }
-
-  const handleRequest = async (request) => {
-    const url = new URL(request.url, 'http://localhost')
-    if (request.method !== 'POST') return json(405, { ok: false, reason: 'Method not allowed.' })
-
-    let payload
+export async function apply(ctx) {
+  const queue = join(ctx.get('profileContext').dir, 'pending-chat-deletions')
+  mkdirSync(queue, { recursive: true, mode: 0o700 })
+  const pending = new Set(readdirSync(queue).filter(id => /^session-[a-f0-9-]{36}$/.test(id)))
+  async function finish(id) {
+    if (!pending.has(id) || ctx.sessions.get(id) || ctx.agents.get(id)) return
+    const marker = join(queue, id)
     try {
-      payload = await request.json()
-    } catch {
-      return json(400, { ok: false, reason: 'Invalid JSON body.' })
-    }
-
-    const sessionId = payload?.sessionId
-    if (url.pathname === PREFLIGHT_PATH) {
-      const result = await preflight(ctx, sessionId)
-      return json(200, { ok: result.ok, reason: result.reason ?? null })
-    }
-
-    if (url.pathname === DELETE_PATH) {
-      return serialize(async () => {
-        const check = await preflight(ctx, sessionId)
-        if (!check.ok) return json(200, { ok: false, reason: check.reason })
-
-        const warnings = []
-        const agent = ctx.agents?.get?.(sessionId)
-        if (agent && typeof agent.dispose === 'function') {
-          try {
-            await agent.dispose()
-          } catch (err) {
-            return json(200, { ok: false, reason: `Failed to close idle agent: ${err?.message ?? err}` })
-          }
-        }
-
-        try {
-          rmSync(check.path, { recursive: true, force: false })
-        } catch (err) {
-          return json(200, { ok: false, reason: `Failed to delete chat directory: ${err?.message ?? err}` })
-        }
-
-        try {
-          await ctx.workspaceRegistry?.unpinSession?.(sessionId)
-          await ctx.workspaceRegistry?.unarchiveSession?.(sessionId)
-        } catch (err) {
-          warnings.push(`workspace metadata: ${err?.message ?? err}`)
-        }
-
-        try {
-          await ctx.sessionProjectionCache?.delete?.(sessionId)
-          await ctx.storageDomain?.delete?.('session_projcache', sessionId)
-        } catch (err) {
-          warnings.push(`projection cache: ${err?.message ?? err}`)
-        }
-
-        try {
-          await ctx.sessionQuery?.reconcile?.(sessionId)
-        } catch (err) {
-          warnings.push(`search index: ${err?.message ?? err}`)
-        }
-
-        try {
-          ctx.emit('api-session/removed', sessionId)
-        } catch {
-          // Best-effort client notification.
-        }
-
-        return json(200, { ok: true, warnings })
-      })
-    }
-
-    return json(404, { ok: false, reason: 'Not found.' })
+      const expected = readFileSync(marker, 'utf8')
+      if (ctx.workspaceRegistry.archivedSessionIds.includes(id)) {
+        const current = await check(ctx, id)
+        if (expected === JSON.stringify(current)) await remove(ctx, id, current, true)
+        else ctx.logger.warn(`Deletion cancelled: chat ${id} changed`)
+      }
+      unlinkSync(marker)
+      pending.delete(id)
+    } catch (error) { ctx.logger.warn(`Deferred deletion of ${id}: ${error.message}`) }
   }
-
-  const handler = ctx.connection?.createSharedFetchHandler
-    ? ctx.connection.createSharedFetchHandler('/api', handleRequest)
-    : handleRequest
-
-  const disposePreflight = ctx.webServer.register({
-    path: PREFLIGHT_PATH,
-    method: 'POST',
-    handler,
-  })
-  const disposeDelete = ctx.webServer.register({
-    path: DELETE_PATH,
-    method: 'POST',
-    handler,
-  })
-
-  ctx.effect(() => () => {
-    disposePreflight?.()
-    disposeDelete?.()
-  })
+  ctx.on('session/disposed', session => { void finish(session.id) }, { global: true })
+  for (const id of pending) await finish(id)
+  for (const action of ['preflight', 'delete']) {
+    ctx.effect(() => ctx.connection.fetch.register({
+      path: `/api/delete-chats/${action}`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch(request) {
+        if (request.headers.get('x-delete-chat') !== '1') return new Response(null, { status: 403 })
+        try {
+          const { sessionId } = await request.json()
+          const target = await check(ctx, sessionId)
+          const loaded = !!(ctx.agents.get(sessionId) || ctx.sessions.get(sessionId))
+          if (action === 'preflight') return Response.json({ ok: true, loaded })
+          if (!loaded) return Response.json(await remove(ctx, sessionId, target))
+          if (!/^session-[a-f0-9-]{36}$/.test(sessionId) || !target.revision) throw new Error('Cannot verify this loaded chat.')
+          await ctx.workspaceRegistry.archiveSession(sessionId)
+          const current = await check(ctx, sessionId)
+          if (current.revision !== target.revision) throw new Error('Chat changed during archival. Deletion cancelled.')
+          writeFileSync(join(queue, sessionId), JSON.stringify(current), { flag: 'wx', mode: 0o600 })
+          pending.add(sessionId)
+          await finish(sessionId)
+          return Response.json({ ok: true, deferred: pending.has(sessionId) })
+        } catch (error) {
+          return Response.json({ ok: false, reason: error.message })
+        }
+      },
+    }))
+  }
 }
